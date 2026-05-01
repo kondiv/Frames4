@@ -1,0 +1,298 @@
+{
+	"info": {
+		"_postman_id": "task4-final",
+		"name": "Task4 Process (fixed)",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "https://localhost:5001"
+		},
+		{
+			"key": "processKey",
+			"value": "room-demo"
+		}
+	],
+	"item": [
+		{
+			"name": "1. ValidateRoom",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));",
+							"const json = pm.response.json();",
+							"pm.collectionVariables.set('corrId', json.correlationId);"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [{ "key": "Content-Type", "value": "application/json" }],
+				"body": {
+					"mode": "raw",
+					"raw": "{\"eventType\":\"ValidateRoom\",\"idempotencyKey\":\"evt1\",\"correlationId\":\"corr-1\"}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}/event",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}", "event"]
+				}
+			}
+		},
+		{
+			"name": "2. ReserveRoom",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [{ "key": "Content-Type", "value": "application/json" }],
+				"body": {
+					"mode": "raw",
+					"raw": "{\"eventType\":\"ReserveRoom\",\"idempotencyKey\":\"evt2\",\"correlationId\":\"corr-1\"}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}/event",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}", "event"]
+				}
+			}
+		},
+		{
+			"name": "3. NotifyParticipants (fail)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200 compensation', () => pm.response.to.have.status(200));",
+							"pm.test('Message contains compensation', () => {",
+							"    const json = pm.response.json();",
+							"    pm.expect(json.message).to.include('компенсация');",
+							"});"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [{ "key": "Content-Type", "value": "application/json" }],
+				"body": {
+					"mode": "raw",
+					"raw": "{\"eventType\":\"NotifyParticipants\",\"idempotencyKey\":\"evt3\",\"correlationId\":\"corr-1\",\"payload\":{\"fail\":true}}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}/event",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}", "event"]
+				}
+			}
+		},
+		{
+			"name": "4. CancelReservation (compensation)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [{ "key": "Content-Type", "value": "application/json" }],
+				"body": {
+					"mode": "raw",
+					"raw": "{\"eventType\":\"CancelReservation\",\"idempotencyKey\":\"evtCancel\",\"correlationId\":\"corr-1\"}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}/event",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}", "event"]
+				}
+			}
+		},
+		{
+			"name": "5. GET final state",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));",
+							"const json = pm.response.json();",
+							"pm.test('State is Cancelled (6)', () => pm.expect(json.state).to.eql(6));",
+							"pm.test('History length >= 3', () => pm.expect(json.history.length).to.be.gte(3));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}"]
+				}
+			}
+		},
+		{
+			"name": "6. Idempotency test (duplicate)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));",
+							"const json = pm.response.json();",
+							"pm.test('Idempotent message', () => pm.expect(json.message).to.include('уже обработано'));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [{ "key": "Content-Type", "value": "application/json" }],
+				"body": {
+					"mode": "raw",
+					"raw": "{\"eventType\":\"CancelReservation\",\"idempotencyKey\":\"evtCancel\",\"correlationId\":\"corr-1\"}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/api/process/{{processKey}}/event",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "process", "{{processKey}}", "event"]
+				}
+			}
+		},
+		{
+			"name": "7. Health - Live",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/health/live",
+					"host": ["{{baseUrl}}"],
+					"path": ["health", "live"]
+				}
+			}
+		},
+		{
+			"name": "8. Health - Ready (healthy)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/health/ready",
+					"host": ["{{baseUrl}}"],
+					"path": ["health", "ready"]
+				}
+			}
+		},
+		{
+			"name": "9. POST /admin/degrade",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/admin/degrade",
+					"host": ["{{baseUrl}}"],
+					"path": ["admin", "degrade"]
+				}
+			}
+		},
+		{
+			"name": "10. Health - Ready (unhealthy)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 503', () => pm.response.to.have.status(503));"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/health/ready",
+					"host": ["{{baseUrl}}"],
+					"path": ["health", "ready"]
+				}
+			}
+		},
+		{
+			"name": "11. GET /metrics",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', () => pm.response.to.have.status(200));",
+							"const json = pm.response.json();",
+							"pm.test('Has counters', () => {",
+							"    pm.expect(json.successTransitions).to.be.a('number');",
+							"    pm.expect(json.compensations).to.be.greaterThan(0);",
+							"    pm.expect(json.duplicateEvents).to.be.greaterThan(0);",
+							"});"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/metrics",
+					"host": ["{{baseUrl}}"],
+					"path": ["metrics"]
+				}
+			}
+		}
+	]
+}
